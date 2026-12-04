@@ -1,5 +1,9 @@
 from django.urls import path
 
-from routing.views import health
+from routing.views import geocode_suggestions, health, plan
 
-urlpatterns = [path("api/health", health, name="health")]
+urlpatterns = [
+    path("api/health", health, name="health"),
+    path("api/geocode", geocode_suggestions, name="geocode"),
+    path("api/plan", plan, name="plan"),
+]
