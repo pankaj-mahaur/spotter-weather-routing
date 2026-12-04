@@ -1,5 +1,9 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { useCallback, useState } from 'react';
+import { RouteResults } from './RouteResults';
+import { TripForm } from './TripForm';
 import { TripMap } from './TripMap';
+import { planTrip, type PlottedCheckpoint } from './routing';
 
 async function checkHealth(signal: AbortSignal) {
   const response = await fetch('/api/health', { signal, cache: 'no-store' });
@@ -34,47 +38,57 @@ function HealthStatus() {
 }
 
 export function App() {
+  const trip = useMutation({ mutationFn: planTrip });
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [selectedPoint, setSelectedPoint] = useState<PlottedCheckpoint | null>(null);
+  const plan = trip.data;
+  const currentId = activeId ?? plan?.recommended_route_id ?? plan?.routes[0]?.id ?? '';
+
+  const selectPoint = useCallback((point: PlottedCheckpoint) => {
+    setActiveId(point.routeId);
+    setSelectedPoint(point);
+  }, []);
+
   return (
     <main className="app-layout">
       <aside className="sidebar" aria-labelledby="page-title">
         <div className="sidebar-content">
-          <h1 id="page-title" className="text-2xl font-semibold tracking-tight">
+          <h1 id="page-title" className="page-title">
             Weather-aware routing
           </h1>
-          <form
-            className="mt-7 grid gap-4"
-            aria-label="Trip details"
-            onSubmit={(event) => event.preventDefault()}
-          >
-            <label className="field">
-              Origin
-              <input type="text" name="origin" placeholder="e.g. Chicago, IL" />
-            </label>
-            <label className="field">
-              Destination
-              <input type="text" name="destination" placeholder="e.g. Denver, CO" />
-            </label>
-            <label className="field">
-              Departure date and time
-              <input type="datetime-local" name="departure" />
-            </label>
-            <label className="field">
-              Load weight (lb)
-              <input type="number" name="load" min="0" placeholder="e.g. 30,000" />
-            </label>
-            <label className="field">
-              Checkpoint interval
-              <select name="interval" defaultValue="25">
-                <option value="10">10 miles</option>
-                <option value="25">25 miles</option>
-                <option value="50">50 miles</option>
-              </select>
-            </label>
-          </form>
+          <TripForm pending={trip.isPending} error={trip.error} onPlan={(request) => {
+            setActiveId(null);
+            setSelectedPoint(null);
+            trip.mutate(request);
+          }} />
+          {plan && (
+            <RouteResults
+              plan={plan}
+              activeId={currentId}
+              selectedPoint={selectedPoint}
+              onSelectRoute={(id) => {
+                setActiveId(id);
+                setSelectedPoint(null);
+              }}
+              onSelectPoint={(point) => {
+                selectPoint(point);
+                if (window.matchMedia('(max-width: 700px)').matches) {
+                  document.getElementById('trip-map')?.scrollIntoView({ block: 'start' });
+                }
+              }}
+            />
+          )}
         </div>
         <HealthStatus />
       </aside>
-      <TripMap />
+      <TripMap
+        plan={plan}
+        planning={trip.isPending}
+        activeId={currentId}
+        selectedPoint={selectedPoint}
+        onSelectPoint={selectPoint}
+        onClosePoint={() => setSelectedPoint(null)}
+      />
     </main>
   );
 }

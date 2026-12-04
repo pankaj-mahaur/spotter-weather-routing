@@ -2,7 +2,7 @@
 
 Weather-aware route planning for truck drivers. The application uses Django for the API and React for the map and trip form.
 
-The local map and trip form show backend connectivity. The backend also exposes geocoding and route planning endpoints.
+The trip form offers place suggestions and accepts typed addresses. After planning, the map highlights the recommended route and plots risk-colored checkpoints for every route. Select a checkpoint on the map or in the route list to see its ETA and weather. Departure times and displayed ETAs use the browser's timezone.
 
 ## Run locally
 

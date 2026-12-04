@@ -4,23 +4,29 @@
   font-family: system-ui, sans-serif;
   color: #162725;
   background: #eef4f2;
+  --green: #046657;
+  --border: #d7e4e0;
+  --muted: #506360;
 }
 
 .app-layout {
   display: grid;
-  grid-template-columns: 21rem minmax(0, 1fr);
+  grid-template-columns: 23rem minmax(0, 1fr);
   height: 100dvh;
 }
 
 .sidebar {
   @apply z-10 flex min-h-0 flex-col bg-white;
-  border-right: 1px solid #d7e4e0;
+  border-right: 1px solid var(--border);
 }
 
 .sidebar-content {
-  @apply flex-1 overflow-y-auto px-6 py-7;
+  @apply flex-1 overflow-y-auto px-6 py-6;
 }
 
+.page-title { @apply text-2xl font-semibold tracking-tight; }
+.trip-form { @apply mt-6; }
+.form-pair { @apply grid grid-cols-2 items-start gap-3; }
 .field {
   @apply grid min-w-0 gap-1.5 text-sm font-medium;
 }
@@ -30,14 +36,66 @@
   border-color: #aebfba;
 }
 
-.field :is(input, select):focus-visible {
-  outline: 2px solid #087667;
+:is(input, select, button, summary, a):focus-visible {
+  outline: 2px solid var(--green);
   outline-offset: 2px;
 }
 
+.suggestions {
+  @apply absolute left-0 right-0 top-full z-20 mt-1 max-h-52 overflow-auto rounded-lg border bg-white p-1 shadow-lg;
+  border-color: var(--border);
+}
+
+.suggestions li { @apply cursor-pointer rounded-md px-3 py-2.5; }
+.suggestions li:hover, .suggestions li[aria-selected='true'] { background: #e4f1ed; }
+
+.plan-button {
+  @apply min-h-11 cursor-pointer rounded-md px-4 py-2.5 text-sm font-semibold text-white;
+  background: var(--green);
+}
+
+.plan-button:hover:enabled { background: #035447; }
+.plan-button:disabled { @apply cursor-wait opacity-75; }
+
+.notice { @apply mt-3 space-y-1 rounded-md px-3 py-2 text-sm; }
+.notice-error { color: #84252a; background: #feeeee; }
+.notice-warning { color: #604500; background: #fff5d5; }
+
+.route-results {
+  @apply mt-6 border-t pt-5;
+  border-color: var(--border);
+}
+
+.results-heading { @apply flex flex-wrap items-center justify-between gap-x-3 gap-y-1; }
+.results-heading h2 { @apply text-lg font-semibold tracking-tight; }
+.results-heading a { @apply text-sm font-medium underline underline-offset-2; color: var(--green); }
+.route-reason { @apply mt-1.5 text-sm; color: var(--muted); }
+.route-list { @apply mt-3 grid gap-2; }
+
+.route-option {
+  @apply grid w-full cursor-pointer gap-1 rounded-lg border px-3 py-2.5 text-left text-sm;
+  border-color: var(--border);
+}
+
+.route-option[data-recommended='true'] { background: #edf7f3; }
+.route-option[aria-pressed='true'] { border-color: var(--green); }
+.route-option:hover { box-shadow: inset 0 0 0 1px #97b8ae; }
+.route-name { @apply flex flex-wrap items-center gap-2 font-semibold; }
+.route-swatch { @apply h-1 w-5 shrink-0 rounded-full; }
+.recommended { @apply rounded-full px-2 py-0.5 text-xs; background: #dcefe7; color: #075540; }
+.route-risk-summary { color: var(--muted); }
+.route-caution { @apply font-medium; color: #772950; }
+
+.checkpoint-list { @apply mt-3 rounded-md border p-3 text-sm; border-color: var(--border); }
+.checkpoint-list summary { @apply cursor-pointer font-medium; }
+.checkpoint-list ul { @apply mt-2 space-y-1; }
+.checkpoint-list button { @apply flex min-h-11 w-full cursor-pointer flex-wrap items-center gap-x-2 rounded-md px-2 py-1.5 text-left; }
+.checkpoint-list button:hover, .checkpoint-list button[aria-pressed='true'] { background: #edf7f3; }
+.checkpoint-list time { @apply w-full text-xs; color: var(--muted); }
+
 .health {
   @apply flex shrink-0 items-center gap-2 border-t px-6 py-4 text-sm;
-  border-color: #d7e4e0;
+  border-color: var(--border);
 }
 
 .health-dot {
@@ -52,6 +110,25 @@
 .map-container { @apply absolute inset-0; }
 .map-message { @apply absolute left-4 top-4 rounded-md bg-white px-3 py-2 shadow; }
 
+.risk-label { @apply inline-flex items-center gap-1.5; }
+.risk-dot { @apply inline-block size-2.5 shrink-0 rounded-full; }
+
+.risk-legend, .checkpoint-card {
+  @apply absolute left-4 rounded-xl border bg-white px-4 py-3 shadow-md;
+  border-color: var(--border);
+}
+
+.risk-legend { @apply bottom-9 max-w-[calc(100%-2rem)] text-xs; }
+.risk-legend strong { @apply block text-sm; }
+.risk-legend ul { @apply mt-2 flex flex-wrap gap-x-3 gap-y-1; }
+.checkpoint-card { @apply top-4 max-w-[calc(100%-4.25rem)] space-y-1.5 text-sm; }
+.checkpoint-card h3 { @apply pr-8 font-semibold; }
+.checkpoint-close { @apply absolute right-1 top-1 size-8 cursor-pointer rounded-full text-lg leading-none; }
+.checkpoint-close:hover { background: #edf7f3; }
+.checkpoint-weather { @apply flex flex-wrap gap-x-4 gap-y-1; }
+.checkpoint-weather dt { @apply text-xs; color: var(--muted); }
+.checkpoint-weather dd { @apply font-medium; }
+
 @media (max-width: 700px) {
   .app-layout {
     grid-template-columns: minmax(0, 1fr);
@@ -61,6 +138,8 @@
 
   .sidebar {
     border-right: 0;
-    border-bottom: 1px solid #d7e4e0;
+    border-bottom: 1px solid var(--border);
   }
+
+  .risk-legend { @apply bottom-13; }
 }
