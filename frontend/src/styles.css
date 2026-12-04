@@ -1,0 +1,66 @@
+@import 'tailwindcss';
+
+:root {
+  font-family: system-ui, sans-serif;
+  color: #162725;
+  background: #eef4f2;
+}
+
+.app-layout {
+  display: grid;
+  grid-template-columns: 21rem minmax(0, 1fr);
+  height: 100dvh;
+}
+
+.sidebar {
+  @apply z-10 flex min-h-0 flex-col bg-white;
+  border-right: 1px solid #d7e4e0;
+}
+
+.sidebar-content {
+  @apply flex-1 overflow-y-auto px-6 py-7;
+}
+
+.field {
+  @apply grid min-w-0 gap-1.5 text-sm font-medium;
+}
+
+.field :is(input, select) {
+  @apply min-h-11 min-w-0 w-full rounded-md border bg-white px-3 text-base font-normal;
+  border-color: #aebfba;
+}
+
+.field :is(input, select):focus-visible {
+  outline: 2px solid #087667;
+  outline-offset: 2px;
+}
+
+.health {
+  @apply flex shrink-0 items-center gap-2 border-t px-6 py-4 text-sm;
+  border-color: #d7e4e0;
+}
+
+.health-dot {
+  @apply size-2 rounded-full;
+  background: #687975;
+}
+
+.health-dot[data-status='success'] { background: #0e7b60; }
+.health-dot[data-status='error'] { background: #aa3529; }
+
+.map-panel { @apply relative min-h-0; }
+.map-container { @apply absolute inset-0; }
+.map-message { @apply absolute left-4 top-4 rounded-md bg-white px-3 py-2 shadow; }
+
+@media (max-width: 700px) {
+  .app-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(24rem, 60dvh);
+    height: auto;
+  }
+
+  .sidebar {
+    border-right: 0;
+    border-bottom: 1px solid #d7e4e0;
+  }
+}
