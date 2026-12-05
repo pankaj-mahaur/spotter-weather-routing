@@ -108,26 +108,39 @@
 
 .map-panel { @apply relative min-h-0; }
 .map-container { @apply absolute inset-0; }
-.map-message { @apply absolute left-4 top-4 rounded-md bg-white px-3 py-2 shadow; }
+.map-overlays { @apply pointer-events-none absolute left-4 top-4 z-10 grid max-w-[calc(100%-4.5rem)] gap-2; }
+.map-message { @apply w-fit rounded-md bg-white px-3 py-2 text-sm shadow; }
 
 .risk-label { @apply inline-flex items-center gap-1.5; }
 .risk-dot { @apply inline-block size-2.5 shrink-0 rounded-full; }
 
-.risk-legend, .checkpoint-card {
-  @apply absolute left-4 rounded-xl border bg-white px-4 py-3 shadow-md;
+.risk-legend, .checkpoint-card, .forecast-controls {
+  @apply rounded-xl border bg-white px-4 py-3 shadow-md;
   border-color: var(--border);
 }
 
-.risk-legend { @apply bottom-9 max-w-[calc(100%-2rem)] text-xs; }
+.risk-legend { @apply absolute bottom-9 left-4 z-10 max-w-[calc(100%-2rem)] text-xs; }
 .risk-legend strong { @apply block text-sm; }
 .risk-legend ul { @apply mt-2 flex flex-wrap gap-x-3 gap-y-1; }
-.checkpoint-card { @apply top-4 max-w-[calc(100%-4.25rem)] space-y-1.5 text-sm; }
+.checkpoint-card { @apply pointer-events-auto relative w-fit space-y-1.5 text-sm; }
 .checkpoint-card h3 { @apply pr-8 font-semibold; }
 .checkpoint-close { @apply absolute right-1 top-1 size-8 cursor-pointer rounded-full text-lg leading-none; }
 .checkpoint-close:hover { background: #edf7f3; }
 .checkpoint-weather { @apply flex flex-wrap gap-x-4 gap-y-1; }
 .checkpoint-weather dt { @apply text-xs; color: var(--muted); }
 .checkpoint-weather dd { @apply font-medium; }
+
+.forecast-controls { @apply pointer-events-auto w-72 max-w-full text-sm; }
+.forecast-heading { @apply flex flex-wrap items-center justify-between gap-x-2 gap-y-1; }
+.forecast-heading h3 { @apply font-semibold; }
+.forecast-toggle { @apply flex items-center gap-1.5 text-xs; }
+.forecast-toggle input, .forecast-slider { accent-color: var(--green); }
+.forecast-time { @apply mt-2 flex justify-between text-xs; }
+.forecast-time output { @apply font-semibold; color: var(--green); }
+.forecast-slider { @apply block h-6 w-full cursor-pointer; }
+.forecast-ticks { @apply flex justify-between text-xs; color: var(--muted); }
+.forecast-status { @apply mt-1.5 block text-xs; color: var(--muted); }
+.forecast-retry { @apply mt-1 min-h-8 cursor-pointer font-semibold underline; color: var(--green); }
 
 @media (max-width: 700px) {
   .app-layout {

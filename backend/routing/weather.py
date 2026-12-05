@@ -1,3 +1,4 @@
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from itertools import batched
@@ -105,12 +106,20 @@ def fetch_weather(
     if not valid:
         return {}
     days = [checkpoint.eta.date() for checkpoint in valid]
-    start, end = min(days), max(days)
+    return fetch_hourly_forecasts(
+        client, (checkpoint.coordinate for checkpoint in valid), min(days), max(days)
+    )
+
+
+def fetch_hourly_forecasts(
+    client: httpx.Client,
+    coordinates: Iterable[Coordinate],
+    start: date,
+    end: date,
+) -> dict[Coordinate, HourlyWeather]:
     keys = {
         coordinate: cache_key("forecast", coordinate, start, end)
-        for coordinate in dict.fromkeys(
-            forecast_location(checkpoint.coordinate) for checkpoint in valid
-        )
+        for coordinate in dict.fromkeys(map(forecast_location, coordinates))
     }
     cached = cache.get_many(keys.values())
     result = {

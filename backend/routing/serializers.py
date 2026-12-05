@@ -51,3 +51,24 @@ class PlanRequest(serializers.Serializer):
 
 class GeocodeRequest(serializers.Serializer):
     q = serializers.CharField(min_length=2, max_length=200)
+
+
+class HeatmapRequest(serializers.Serializer):
+    corridor_id = serializers.RegexField(r"\A[0-9a-f]{64}\Z", required=False)
+    bbox = serializers.CharField(max_length=128, required=False)
+
+    def validate_bbox(self, value):
+        try:
+            west, south, east, north = map(float, value.split(","))
+            if -180 <= west < east <= 180 and -90 <= south < north <= 90:
+                return west, south, east, north
+        except (ValueError, OverflowError):
+            pass
+        raise serializers.ValidationError(
+            "Use west,south,east,north with valid coordinates."
+        )
+
+    def validate(self, attrs):
+        if len(attrs) != 1:
+            raise serializers.ValidationError("Provide either corridor_id or bbox.")
+        return attrs

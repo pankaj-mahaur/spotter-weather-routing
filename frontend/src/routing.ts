@@ -47,9 +47,21 @@ export interface Route {
 
 export interface Plan {
   routes: Route[];
+  corridor_id: string;
   recommended_route_id: string | null;
   reason: string;
   warnings: string[];
+}
+
+export interface ForecastFrame {
+  hour: number;
+  time: string;
+  risk: (number | null)[];
+}
+
+export interface CorridorForecast {
+  grid: [number, number][];
+  frames: ForecastFrame[];
 }
 
 export interface PlottedCheckpoint {
@@ -117,4 +129,10 @@ export async function planTrip(request: PlanRequest) {
     body: JSON.stringify(request),
   });
   return readApi<Plan>(response, 'Route planning is unavailable. Try again.');
+}
+
+export async function getCorridorForecast(id: string, signal: AbortSignal) {
+  const params = new URLSearchParams({ corridor_id: id });
+  const response = await fetch(`/api/heatmap?${params}`, { signal });
+  return readApi<CorridorForecast>(response, 'The corridor forecast is unavailable.');
 }

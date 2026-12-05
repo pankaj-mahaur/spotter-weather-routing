@@ -2,7 +2,7 @@
 
 Weather-aware route planning for truck drivers. The application uses Django for the API and React for the map and trip form.
 
-The trip form offers place suggestions and accepts typed addresses. After planning, the map highlights the recommended route and plots risk-colored checkpoints for every route. Select a checkpoint on the map or in the route list to see its ETA and weather. Departure times and displayed ETAs use the browser's timezone.
+The trip form offers place suggestions and accepts typed addresses. After planning, the map highlights the recommended route and plots risk-colored checkpoints for every route. Select a checkpoint on the map or in the route list to see its ETA and weather. The corridor forecast loads once and the 0–48 hour slider updates the heatmap locally. Departure times and displayed ETAs use the browser's timezone.
 
 ## Run locally
 
@@ -51,6 +51,10 @@ npm --prefix frontend run build
 The plan returns ranked `routes` with GeoJSON LineStrings, checkpoint weather and ETAs, and route summaries, plus `recommended_route_id`, `reason`, and `warnings`. Risk values are `low`, `moderate`, `high`, `severe`, and `no_travel`. Missing forecasts yield `null` weather and risk fields. The score averages the values 0–4 weighted by known segment miles. Recommendation is withheld when every route has missing weather or a No Travel checkpoint.
 
 The backend requests three alternatives from ORS with the truck profile. [Hosted ORS](https://giscience.github.io/openrouteservice/hosted-api-restrictions) limits native alternatives to 100 km. For longer trips or fewer results, the backend also tries standard truck-routing preferences. It returns up to three distinct geometries and warns when fewer are available. Provider responses are cached in memory for ten minutes.
+
+`GET /api/heatmap?corridor_id=<id>` uses the `corridor_id` from the plan response. Hour 0 is the departure rounded down to its UTC hour, followed by offsets 1 through 48. The response has a shared `grid` of `[longitude, latitude]` cells and 49 `frames`. Each frame contains `hour`, `time`, and a `risk` array aligned to the grid. Risk uses the plan's load and the same 0–4 scale as checkpoints. `null` indicates unavailable weather and is omitted from the overlay.
+
+The grid covers all returned route geometries with one cell of padding on either side. Cell spacing increases on longer trips to limit the grid to 96 points. A corridor ID is valid for 30 minutes in the current backend process. `GET /api/heatmap?bbox=west,south,east,north` is also available for standalone forecasts and starts at the current UTC hour with a zero-pound load.
 
 ## Assumptions
 

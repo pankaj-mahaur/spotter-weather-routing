@@ -132,6 +132,7 @@ def test_plan_calls_providers_uses_eta_hour_and_reuses_cached_results(
 
     assert response.status_code == 200, response.json()
     result = response.json()
+    assert len(result["corridor_id"]) == 64
     assert result["recommended_route_id"] == "route-3"
     assert result["reason"] == "Fewest Severe miles."
     assert result["warnings"] == []

@@ -14,6 +14,7 @@ from .checkpoints import (
     TruckRoute,
     sample_checkpoints,
 )
+from .heatmap import register_corridor
 from .providers import geocode, truck_routes
 from .risk import LEVELS, RISK_SCORES, RiskLevel, adjust_for_load, classify_weather
 from .weather import (
@@ -206,6 +207,7 @@ def plan_trip(
         )
     return {
         "routes": routes,
+        "corridor_id": register_corridor(candidates, departure_iso, load_lb),
         "recommended_route_id": recommended_route_id,
         "reason": reason,
         "warnings": warnings,
