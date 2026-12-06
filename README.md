@@ -2,7 +2,9 @@
 
 Weather-aware route planning for truck drivers. The application uses Django for the API and React for the map and trip form.
 
-[Hosted application](https://srv1471273.hstgr.cloud/) · [Assessment review and walkthrough](docs/assessment-review.md)
+**[Open the live site](https://srv1471273.hstgr.cloud/)**
+
+[Assessment review and walkthrough](docs/assessment-review.md)
 
 The trip form offers place suggestions, accepts typed addresses, and includes a Chicago-to-Joliet example. Choose a local departure date and time, and enter the load in pounds or kilograms. Switching units converts the displayed weight. After planning, the route comparison opens beside the map on desktop and above it on mobile. Select a checkpoint on the map or in the route list to see its ETA and weather. The corridor forecast loads once and the 0–48 hour timeline updates the weather overlay locally. Checkpoint colors reflect weather at their ETAs. The overlay shows the selected forecast hour. Departure times and displayed ETAs use the browser's timezone.
 
