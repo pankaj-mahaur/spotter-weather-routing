@@ -40,3 +40,21 @@ def test_exact_interval_and_nonuniform_step_times():
     assert samples[1].coordinate == pytest.approx((1, 0))
     assert samples[1].eta == DEPARTURE + timedelta(minutes=70)
     assert samples[2].eta == DEPARTURE + timedelta(minutes=80)
+
+
+def test_provider_step_distances_choose_the_correct_road_and_time():
+    route = TruckRoute(
+        ((0, 0), (1, 0), (2, 0)),
+        20 * METERS_PER_MILE,
+        3600,
+        (
+            RouteStep(0, 1, 900, 15 * METERS_PER_MILE),
+            RouteStep(1, 2, 2700, 5 * METERS_PER_MILE),
+        ),
+    )
+
+    _, checkpoint, arrival = sample_checkpoints(route, DEPARTURE, 10)
+
+    assert checkpoint.coordinate == pytest.approx((2 / 3, 0))
+    assert checkpoint.eta == DEPARTURE + timedelta(minutes=10)
+    assert arrival.eta == DEPARTURE + timedelta(hours=1)

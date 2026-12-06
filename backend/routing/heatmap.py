@@ -122,7 +122,9 @@ def forecast_frames(client: httpx.Client, area: ForecastArea, today: date) -> di
     start = datetime.fromtimestamp(area.start_hour, UTC)
     end = start + timedelta(hours=HORIZON_HOURS)
     first_day = max(start.date(), today)
-    last_day = min(end.date(), today + timedelta(days=FORECAST_DAYS - 1))
+    last_day = min(
+        (end + timedelta(hours=1)).date(), today + timedelta(days=FORECAST_DAYS - 1)
+    )
     forecasts = (
         fetch_hourly_forecasts(client, area.grid, first_day, last_day)
         if first_day <= last_day

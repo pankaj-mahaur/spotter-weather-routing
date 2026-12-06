@@ -69,14 +69,16 @@ def _route(midpoint, first_seconds=4200, total_seconds=4800):
 def _weather(longitude, latitude):
     return {
         "hourly": {
-            "time": [int(NOW.timestamp()) + 3600 * hour for hour in range(3)],
+            "time": [int(NOW.timestamp()) + 3600 * hour for hour in range(4)],
             "wind_speed_10m": [
                 0,
                 37 if longitude == 1 and latitude in (0, 1) else 0,
                 0,
+                0,
             ],
-            "rain": [0, 6.35 if latitude == 0 else 0, 0],
-            "snowfall": [0, 2.54 if latitude == 0 else 0, 0],
+            "rain": [0, 0, 3.81 if latitude == 0 else 0, 0],
+            "showers": [0, 0, 2.54 if latitude == 0 else 0, 0],
+            "snowfall": [0, 0, 2.54 if latitude == 0 else 0, 0],
         }
     }
 
@@ -117,6 +119,7 @@ def test_plan_calls_providers_uses_eta_hour_and_reuses_cached_results(
         assert "Authorization" not in request.headers
         assert request.url.params["wind_speed_unit"] == "mph"
         assert request.url.params["timeformat"] == "unixtime"
+        assert "showers" in request.url.params["hourly"].split(",")
         pairs = list(
             zip(
                 map(float, request.url.params["longitude"].split(",")),
@@ -177,15 +180,18 @@ def test_geocode_suggestions_use_autocomplete(client, mock_providers):
 
 
 def test_long_trip_fallback_and_out_of_forecast_window(client, mock_providers):
-    preferences = []
+    queries = []
 
     def handler(request):
         assert request.url.host == "api.heigit.org"
         body = json.loads(request.content)
-        preferences.append(body.get("preference"))
+        avoids = body.get("options", {}).get("avoid_features", [])
+        queries.append((body.get("preference"), avoids))
         if "alternative_routes" in body:
             return httpx.Response(400, json={"error": {"code": 2004}})
         midpoint = [1, 1] if body["preference"] == "shortest" else [1, 0]
+        if avoids == ["tollways"]:
+            midpoint = [1, 2]
         return httpx.Response(200, json={"features": [_route(midpoint)]})
 
     mock_providers(handler)
@@ -202,12 +208,41 @@ def test_long_trip_fallback_and_out_of_forecast_window(client, mock_providers):
 
     assert response.status_code == 200, response.json()
     result = response.json()
-    assert preferences == [None, "recommended", "fastest", "shortest"]
-    assert len(result["routes"]) == 2
+    assert queries == [
+        (None, []),
+        ("recommended", []),
+        ("fastest", []),
+        ("shortest", []),
+        ("recommended", ["tollways"]),
+    ]
+    assert len(result["routes"]) == 3
     assert result["recommended_route_id"] is None
     assert result["routes"][0]["summary"]["unknown_miles"] == pytest.approx(20)
     assert result["routes"][0]["checkpoints"][1]["level"] is None
     assert any("forecast window" in warning for warning in result["warnings"])
+
+
+def test_plan_reports_a_shortfall_without_repeating_the_same_route(
+    client, mock_providers
+):
+    mock_providers(
+        lambda request: httpx.Response(200, json={"features": [_route([1, 0])]})
+    )
+
+    response = client.post(
+        "/api/plan",
+        {
+            **PAYLOAD,
+            "origin": {"lng": 0, "lat": 0},
+            "destination": {"lng": 2, "lat": 0},
+            "departure_iso": "2027-01-05T08:00:00Z",
+        },
+        content_type="application/json",
+    )
+
+    assert response.status_code == 200, response.json()
+    assert len(response.json()["routes"]) == 1
+    assert "Truck routing returned one distinct route." in response.json()["warnings"]
 
 
 @pytest.mark.parametrize(

@@ -14,6 +14,7 @@ class RouteStep:
     start: int
     end: int
     duration_seconds: float
+    distance_meters: float | None = None
 
 
 @dataclass(frozen=True)
@@ -52,7 +53,8 @@ def _interpolate(start: Coordinate, end: Coordinate, fraction: float) -> Coordin
 
 def _travel_timeline(
     route: TruckRoute, shape: list[float]
-) -> tuple[list[float], list[float]]:
+) -> tuple[list[float], list[float], list[float]]:
+    fallback = [0, route.distance_meters], [0, shape[-1]], [0, route.duration_seconds]
     end = len(shape) - 1
     steps = [
         step
@@ -60,17 +62,30 @@ def _travel_timeline(
         if step.start != step.end or step.duration_seconds > 0
     ]
     if not steps or steps[0].start != 0 or steps[-1].end != end:
-        return [0, shape[-1]], [0, route.duration_seconds]
+        return fallback
     if any(previous.end != current.start for previous, current in pairwise(steps)):
-        return [0, shape[-1]], [0, route.duration_seconds]
+        return fallback
 
     times = list(accumulate((step.duration_seconds for step in steps), initial=0.0))
     if times[-1] == 0:
-        return [0, shape[-1]], [0, route.duration_seconds]
-    scale = route.duration_seconds / times[-1]
-    return [0, *(shape[step.end] for step in steps)], [
-        seconds * scale for seconds in times
+        return fallback
+    shape_steps = [0, *(shape[step.end] for step in steps)]
+    reported = [step.distance_meters for step in steps]
+    # Older or partial responses can still interpolate crossings by geometry length.
+    if all(
+        distance is not None and (distance > 0 or end == start)
+        for distance, (start, end) in zip(reported, pairwise(shape_steps), strict=True)
+    ):
+        route_steps = list(
+            accumulate((meters or 0 for meters in reported), initial=0.0)
+        )
+    else:
+        route_steps = shape_steps
+    meters = [
+        distance / route_steps[-1] * route.distance_meters for distance in route_steps
     ]
+    seconds = [elapsed / times[-1] * route.duration_seconds for elapsed in times]
+    return meters, shape_steps, seconds
 
 
 def sample_checkpoints(
@@ -88,21 +103,24 @@ def sample_checkpoints(
     if shape[-1] <= 0 or total_miles <= 0:
         return [Checkpoint(route.coordinates[0], 0.0, departure)]
 
-    step_distances, step_times = _travel_timeline(route, shape)
+    step_meters, step_shape, step_times = _travel_timeline(route, shape)
     checkpoints = [Checkpoint(route.coordinates[0], 0.0, departure)]
     for mile in range(interval_miles, int(total_miles) + 1, interval_miles):
         if mile >= total_miles - 1e-8:
             break
-        distance = mile / total_miles * shape[-1]
-        edge = bisect_right(shape, distance) - 1
-        fraction = (distance - shape[edge]) / (shape[edge + 1] - shape[edge])
-        coordinate = _interpolate(
-            route.coordinates[edge], route.coordinates[edge + 1], fraction
+        distance = mile * METERS_PER_MILE
+        step = bisect_right(step_meters, distance) - 1
+        progress = (distance - step_meters[step]) / (
+            step_meters[step + 1] - step_meters[step]
         )
-        step = bisect_right(step_distances, distance) - 1
-        progress = (distance - step_distances[step]) / (
-            step_distances[step + 1] - step_distances[step]
+        shape_distance = step_shape[step] + progress * (
+            step_shape[step + 1] - step_shape[step]
         )
+        edge = bisect_right(shape, shape_distance) - 1
+        coordinate = route.coordinates[edge]
+        if edge + 1 < len(shape):
+            fraction = (shape_distance - shape[edge]) / (shape[edge + 1] - shape[edge])
+            coordinate = _interpolate(coordinate, route.coordinates[edge + 1], fraction)
         seconds = step_times[step] + progress * (
             step_times[step + 1] - step_times[step]
         )

@@ -1,7 +1,7 @@
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
-from itertools import batched
+from itertools import batched, pairwise
 from math import isfinite
 
 import httpx
@@ -17,7 +17,7 @@ from .providers import (
 )
 
 FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
-FIELDS = ("wind_speed_10m", "rain", "snowfall")
+FIELDS = ("wind_speed_10m", "rain", "showers", "snowfall")
 FORECAST_DAYS = 16
 LOCATION_BATCH_SIZE = 50
 
@@ -45,16 +45,19 @@ def forecast_hour(eta: datetime) -> int:
 def _hourly_weather(location) -> HourlyWeather:
     hourly = location["hourly"]
     weather = {}
-    for hour, wind, rain, snow in zip(
-        hourly["time"], *(hourly[field] for field in FIELDS), strict=True
-    ):
-        if type(hour) is not int:
+    rows = zip(hourly["time"], *(hourly[field] for field in FIELDS), strict=True)
+    # Wind is instantaneous. The following row's precipitation covers this hour.
+    for (hour, wind, *_), (next_hour, _, rain, showers, snow) in pairwise(rows):
+        if type(hour) is not int or type(next_hour) is not int:
             raise ValueError("Invalid forecast timestamp")
-        if all(
+        if next_hour == hour + 3600 and all(
             type(value) in (int, float) and isfinite(value) and value >= 0
-            for value in (wind, rain, snow)
+            for value in (wind, rain, showers, snow)
         ):
-            weather[hour] = Weather(wind, rain / 25.4, snow / 2.54)
+            # Preserve inclusive and strict band edges through unit conversion.
+            weather[hour] = Weather(
+                wind, round((rain + showers) / 25.4, 10), round(snow / 2.54, 10)
+            )
     return weather
 
 
@@ -106,8 +109,12 @@ def fetch_weather(
     if not valid:
         return {}
     days = [checkpoint.eta.date() for checkpoint in valid]
+    last_sample = max(checkpoint.eta for checkpoint in valid) + timedelta(hours=1)
     return fetch_hourly_forecasts(
-        client, (checkpoint.coordinate for checkpoint in valid), min(days), max(days)
+        client,
+        (checkpoint.coordinate for checkpoint in valid),
+        min(days),
+        min(last_sample.date(), last_day),
     )
 
 
@@ -118,7 +125,7 @@ def fetch_hourly_forecasts(
     end: date,
 ) -> dict[Coordinate, HourlyWeather]:
     keys = {
-        coordinate: cache_key("forecast", coordinate, start, end)
+        coordinate: cache_key("forecast-v2", coordinate, start, end)
         for coordinate in dict.fromkeys(map(forecast_location, coordinates))
     }
     cached = cache.get_many(keys.values())

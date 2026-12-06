@@ -132,15 +132,17 @@ def _route(feature: dict) -> TruckRoute:
         for step in segment.get("steps", []):
             start, end = step["way_points"]
             seconds = float(step["duration"])
+            meters = float(step["distance"]) if "distance" in step else None
             if (
                 type(start) is not int
                 or type(end) is not int
                 or not 0 <= start <= end < len(coordinates)
                 or not isfinite(seconds)
                 or seconds < 0
+                or (meters is not None and (not isfinite(meters) or meters < 0))
             ):
                 raise ValueError("Invalid route step")
-            steps.append(RouteStep(start, end, seconds))
+            steps.append(RouteStep(start, end, seconds, meters))
     return TruckRoute(coordinates, distance, duration, tuple(steps))
 
 
@@ -156,9 +158,11 @@ def _directions(
     origin: Coordinate,
     destination: Coordinate,
     preference: str | None,
+    *,
+    avoid_feature: str | None = None,
 ) -> list[TruckRoute]:
     api_key = require_ors_key()
-    key = cache_key("directions", origin, destination, preference)
+    key = cache_key("directions", origin, destination, preference, avoid_feature)
     cached = cache.get(key)
     if cached is not None:
         if cached == "alternatives_limit":
@@ -170,6 +174,8 @@ def _directions(
         body["alternative_routes"] = {"target_count": 3}
     else:
         body["preference"] = preference
+    if avoid_feature:
+        body["options"] = {"avoid_features": [avoid_feature]}
 
     response = provider_response(
         client,
@@ -217,11 +223,19 @@ def truck_routes(
     if not unique:
         raise ProviderError("No truck route was found between these locations.", 422)
 
-    for preference in ("fastest", "shortest"):
+    fallbacks = (
+        ("fastest", None),
+        ("shortest", None),
+        ("recommended", "tollways"),
+        ("recommended", "highways"),
+    )
+    for preference, avoid_feature in fallbacks:
         if len(unique) >= 3:
             break
         try:
-            for route in _directions(client, origin, destination, preference):
+            for route in _directions(
+                client, origin, destination, preference, avoid_feature=avoid_feature
+            ):
                 unique.setdefault(route.coordinates, route)
         except ProviderError as exc:
             if exc.status_code != 422:

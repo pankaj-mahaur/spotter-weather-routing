@@ -58,11 +58,12 @@ def test_corridor_returns_49_aligned_load_aware_frames_and_reuses_forecast(
                     "hourly": {
                         "time": [
                             int(start.timestamp()) + delta
-                            for delta in (0, 3600, 48 * 3600)
+                            for delta in (0, 3600, 7200, 48 * 3600, 49 * 3600)
                         ],
-                        "wind_speed_10m": [37, None if lng < -88 else 55, 0],
-                        "rain": [0, 0, 3.048],
-                        "snowfall": [0, 0, 0],
+                        "wind_speed_10m": [37, None if lng < -88 else 55, 0, 0, 0],
+                        "rain": [0, 0, 0, 0, 0],
+                        "showers": [0, 0, 0, 0, 3.048],
+                        "snowfall": [0, 0, 0, 0, 0],
                     }
                 }
                 for lng, _ in locations
@@ -119,7 +120,13 @@ def test_grid_adapts_and_follows_the_short_path_across_the_date_line(mock_foreca
     assert all(abs(lng) > 100 for lng, _ in grid)
 
 
-def test_bbox_returns_current_hour_for_cells_inside_bounds(client, mock_forecast):
+@pytest.mark.parametrize(
+    ("wind", "rain", "showers", "risk"),
+    [(37, 0, 0, 2), (0, 0.1, 25.3, 3)],
+)
+def test_bbox_returns_current_hour_for_cells_inside_bounds(
+    client, mock_forecast, wind, rain, showers, risk
+):
     def handler(request):
         assert request.url.host == "api.open-meteo.com"
         assert request.url.params["start_date"] == "2026-12-05"
@@ -127,10 +134,11 @@ def test_bbox_returns_current_hour_for_cells_inside_bounds(client, mock_forecast
             200,
             json={
                 "hourly": {
-                    "time": [int(NOW.timestamp())],
-                    "wind_speed_10m": [37],
-                    "rain": [0],
-                    "snowfall": [0],
+                    "time": [int(NOW.timestamp()), int(NOW.timestamp()) + 3600],
+                    "wind_speed_10m": [wind, 0],
+                    "rain": [0, rain],
+                    "showers": [0, showers],
+                    "snowfall": [0, 0],
                 }
             },
         )
@@ -143,8 +151,44 @@ def test_bbox_returns_current_hour_for_cells_inside_bounds(client, mock_forecast
     assert response.json()["frames"][0] == {
         "hour": 0,
         "time": NOW.isoformat(),
-        "risk": [2],
+        "risk": [risk],
     }
+
+
+def test_last_forecast_frame_uses_precipitation_ending_at_next_midnight(
+    client, mock_forecast
+):
+    start = datetime(2026, 12, 5, 23, tzinfo=UTC)
+    corridor_id = register_corridor(
+        [TruckRoute(((-87.62, 41.89), (-87.62, 41.90)), 1200, 120, ())],
+        start,
+        0,
+    )
+    last_hour = int(start.timestamp()) + 48 * 3600
+
+    def handler(request):
+        assert request.url.params["end_date"] == "2026-12-08"
+        return httpx.Response(
+            200,
+            json=[
+                {
+                    "hourly": {
+                        "time": [last_hour, last_hour + 3600],
+                        "wind_speed_10m": [0, 0],
+                        "rain": [0, 0],
+                        "showers": [0, 26],
+                        "snowfall": [0, 0],
+                    }
+                }
+                for _ in request.url.params["latitude"].split(",")
+            ],
+        )
+
+    mock_forecast(handler)
+    response = client.get("/api/heatmap", {"corridor_id": corridor_id})
+    assert response.status_code == 200
+    result = response.json()
+    assert result["frames"][48]["risk"] == [4] * len(result["grid"])
 
 
 @pytest.mark.parametrize(
