@@ -212,10 +212,14 @@ def truck_routes(
     client: httpx.Client, origin: Coordinate, destination: Coordinate
 ) -> list[TruckRoute]:
     """Collect up to three distinct ORS geometries, including on longer trips."""
+    preferences = (("fastest", None), ("shortest", None))
+    avoidance = (("recommended", "tollways"), ("recommended", "highways"))
     try:
         routes = _directions(client, origin, destination, None)
+        fallbacks = preferences + avoidance
     except AlternativesLimit:
         routes = _directions(client, origin, destination, "recommended")
+        fallbacks = avoidance + preferences
 
     unique = {}
     for route in routes:
@@ -223,12 +227,6 @@ def truck_routes(
     if not unique:
         raise ProviderError("No truck route was found between these locations.", 422)
 
-    fallbacks = (
-        ("fastest", None),
-        ("shortest", None),
-        ("recommended", "tollways"),
-        ("recommended", "highways"),
-    )
     for preference, avoid_feature in fallbacks:
         if len(unique) >= 3:
             break
@@ -238,7 +236,7 @@ def truck_routes(
             ):
                 unique.setdefault(route.coordinates, route)
         except ProviderError as exc:
-            if exc.status_code != 422:
+            if exc.status_code not in (422, 504):
                 break  # Keep usable routes if a supplementary request fails.
 
     return list(unique.values())[:3]

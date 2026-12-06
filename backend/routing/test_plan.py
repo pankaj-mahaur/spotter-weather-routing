@@ -189,9 +189,12 @@ def test_long_trip_fallback_and_out_of_forecast_window(client, mock_providers):
         queries.append((body.get("preference"), avoids))
         if "alternative_routes" in body:
             return httpx.Response(400, json={"error": {"code": 2004}})
-        midpoint = [1, 1] if body["preference"] == "shortest" else [1, 0]
-        if avoids == ["tollways"]:
-            midpoint = [1, 2]
+        assert body["preference"] == "recommended"
+        midpoint = {
+            (): [1, 0],
+            ("tollways",): [1, 1],
+            ("highways",): [1, 2],
+        }[tuple(avoids)]
         return httpx.Response(200, json={"features": [_route(midpoint)]})
 
     mock_providers(handler)
@@ -211,15 +214,41 @@ def test_long_trip_fallback_and_out_of_forecast_window(client, mock_providers):
     assert queries == [
         (None, []),
         ("recommended", []),
-        ("fastest", []),
-        ("shortest", []),
         ("recommended", ["tollways"]),
+        ("recommended", ["highways"]),
     ]
     assert len(result["routes"]) == 3
     assert result["recommended_route_id"] is None
     assert result["routes"][0]["summary"]["unknown_miles"] == pytest.approx(20)
     assert result["routes"][0]["checkpoints"][1]["level"] is None
     assert any("forecast window" in warning for warning in result["warnings"])
+
+
+def test_supplementary_timeout_does_not_skip_other_route_options(
+    client, mock_providers
+):
+    def handler(request):
+        body = json.loads(request.content)
+        if body.get("preference") == "fastest":
+            raise httpx.ReadTimeout("Supplementary route timed out")
+        if body.get("options"):
+            return httpx.Response(200, json={"features": [_route([1, 2])]})
+        midpoint = [1, 1] if body.get("preference") == "shortest" else [1, 0]
+        return httpx.Response(200, json={"features": [_route(midpoint)]})
+
+    mock_providers(handler)
+    response = client.post(
+        "/api/plan",
+        {
+            **PAYLOAD,
+            "origin": {"lng": 0, "lat": 0},
+            "destination": {"lng": 2, "lat": 0},
+            "departure_iso": "2027-01-05T08:00:00Z",
+        },
+        content_type="application/json",
+    )
+    assert response.status_code == 200, response.json()
+    assert len(response.json()["routes"]) == 3
 
 
 def test_plan_reports_a_shortfall_without_repeating_the_same_route(
