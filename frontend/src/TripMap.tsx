@@ -1,14 +1,15 @@
+import type { HeatmapLayer as DeckHeatmapLayer } from '@deck.gl/aggregation-layers';
+import type { PathLayer as DeckPathLayer, ScatterplotLayer as DeckScatterplotLayer } from '@deck.gl/layers';
+import type { MapLibreOverlay } from '@deck.gl/maplibre';
 import { skipToken, useQuery } from '@tanstack/react-query';
-import type {
-  HeatmapLayer as DeckHeatmapLayer, MapLibreOverlay, PathLayer as DeckPathLayer,
-  ScatterplotLayer as DeckScatterplotLayer,
-} from 'deck.gl';
 import { LngLatBounds, Map, NavigationControl } from 'maplibre-gl';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ForecastControls } from './ForecastControls';
+import { Icon } from './Icon';
 import { RiskLabel } from './RouteResults';
+import { forecastGridStep, forecastRamp, forecastSamples } from './forecastMap';
 import {
-  formatEta, formatMiles, getCorridorForecast, riskColors, riskLabels, routeColor, routeLabel,
+  formatDuration, formatEta, formatMiles, getCorridorForecast, riskColors, riskLabels, routeColor, routeLabel,
   type Plan, type PlottedCheckpoint, type Route,
 } from './routing';
 
@@ -17,20 +18,13 @@ interface HeatmapPoint {
   weight: number;
 }
 
-const heatmapColors = [
-  riskColors.low, riskColors.low, riskColors.moderate, riskColors.high, riskColors.severe, riskColors.no_travel,
-];
-
-function gridStep(grid: [number, number][], axis: 0 | 1) {
-  const values = [...new Set(grid.map((point) => point[axis]))].sort((a, b) => a - b);
-  return values.length < 2 ? 0 : Math.min(...values.slice(1).map((value, index) => value - values[index]));
-}
-
 interface Props {
   plan: Plan | undefined;
   planning: boolean;
+  showComparisonLink: boolean;
   activeId: string;
   selectedPoint: PlottedCheckpoint | null;
+  onSelectRoute: (id: string) => void;
   onSelectPoint: (point: PlottedCheckpoint) => void;
   onClosePoint: () => void;
 }
@@ -39,9 +33,11 @@ function CheckpointDetails({ point, onClose }: { point: PlottedCheckpoint; onClo
   const { checkpoint } = point;
   return (
     <section className="checkpoint-card" aria-label="Checkpoint details">
-      <button type="button" className="checkpoint-close" onClick={onClose} aria-label="Close checkpoint details">×</button>
-      <h3>{routeLabel(point.routeId)} · {formatMiles(checkpoint.mile)}</h3>
-      <RiskLabel level={checkpoint.level} />
+      <button type="button" className="checkpoint-close" onClick={onClose} aria-label="Close checkpoint details"><Icon name="close" /></button>
+      <div className="checkpoint-heading">
+        <h3>{routeLabel(point.routeId)} · {formatMiles(checkpoint.mile)}</h3>
+        <RiskLabel level={checkpoint.level} />
+      </div>
       <p>ETA <time dateTime={checkpoint.eta}>{formatEta(checkpoint.eta)}</time></p>
       {checkpoint.wind_mph !== null && (
         <dl className="checkpoint-weather">
@@ -54,8 +50,11 @@ function CheckpointDetails({ point, onClose }: { point: PlottedCheckpoint; onClo
   );
 }
 
-export function TripMap({ plan, planning, activeId, selectedPoint, onSelectPoint, onClosePoint }: Props) {
+export function TripMap({
+  plan, planning, showComparisonLink, activeId, selectedPoint, onSelectRoute, onSelectPoint, onClosePoint,
+}: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const mapInfoRef = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<Map>();
   const [renderer, setRenderer] = useState<{
     overlay: MapLibreOverlay;
@@ -69,7 +68,7 @@ export function TripMap({ plan, planning, activeId, selectedPoint, onSelectPoint
   const corridorId = plan?.corridor_id;
   const [selection, setSelection] = useState<{ id: string; hour: number }>();
   const [showHeatmap, setShowHeatmap] = useState(true);
-  const [heatRadius, setHeatRadius] = useState(52);
+  const [heatStyle, setHeatStyle] = useState({ radius: 36, divisions: 3 });
   const hour = selection && selection.id === corridorId ? selection.hour : 0;
   const forecast = useQuery({
     queryKey: ['corridor-forecast', corridorId],
@@ -81,14 +80,20 @@ export function TripMap({ plan, planning, activeId, selectedPoint, onSelectPoint
   });
   const frame = forecast.data?.frames[hour];
   const grid = forecast.data?.grid;
+  const cellStep = useMemo<[number, number] | undefined>(() => grid && [
+    forecastGridStep(grid, 0), forecastGridStep(grid, 1),
+  ], [grid]);
+  const samples = useMemo(() => grid && cellStep ? forecastSamples(grid, cellStep, heatStyle.divisions) : [], [
+    grid, cellStep, heatStyle.divisions,
+  ]);
 
   const heatPoints = useMemo<HeatmapPoint[]>(() => {
-    if (!frame || !grid || !showHeatmap) return [];
-    return grid.flatMap((coordinate, index) => {
+    if (!frame || !showHeatmap) return [];
+    return samples.flatMap((coordinates, index) => {
       const risk = frame.risk[index];
-      return risk === null || risk === undefined ? [] : [{ coordinate, weight: risk + 1 }];
+      return risk === null || risk === undefined ? [] : coordinates.map((coordinate) => ({ coordinate, weight: risk + 1 }));
     });
-  }, [frame, grid, showHeatmap]);
+  }, [frame, samples, showHeatmap]);
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -97,7 +102,7 @@ export function TripMap({ plan, planning, activeId, selectedPoint, onSelectPoint
     try {
       map = new Map({
         container: containerRef.current,
-        style: 'https://tiles.openfreemap.org/styles/liberty',
+        style: 'https://tiles.openfreemap.org/styles/positron',
         center: [-98.5, 39.8],
         zoom: 3.4,
         renderWorldCopies: false,
@@ -111,6 +116,7 @@ export function TripMap({ plan, planning, activeId, selectedPoint, onSelectPoint
     map.on('error', showLoadError);
     map.once('load', () => {
       map.off('error', showLoadError);
+      if (map.getLayer('water')) map.setPaintProperty('water', 'fill-color', '#c1d7e1');
       setLoadFailed(false);
       setMap(map);
     });
@@ -123,7 +129,7 @@ export function TripMap({ plan, planning, activeId, selectedPoint, onSelectPoint
     if (!map || !needsOverlay || renderer) return;
     let current = true;
     setOverlayFailed(false);
-    void import('deck.gl').then(({ MapLibreOverlay, PathLayer, ScatterplotLayer, HeatmapLayer }) => {
+    void import('./mapLayers').then(({ MapLibreOverlay, PathLayer, ScatterplotLayer, HeatmapLayer }) => {
       if (!current) return;
       const overlay = new MapLibreOverlay({ layers: [], interleaved: false });
       map.addControl(overlay);
@@ -135,9 +141,8 @@ export function TripMap({ plan, planning, activeId, selectedPoint, onSelectPoint
   }, [map, needsOverlay, renderer]);
 
   useEffect(() => {
-    if (!map || !grid) return;
-    const longitudeStep = gridStep(grid, 0);
-    const latitudeStep = gridStep(grid, 1);
+    if (!map || !cellStep) return;
+    const [longitudeStep, latitudeStep] = cellStep;
     const updateRadius = () => {
       const { lng, lat } = map.getCenter();
       const center = map.project([lng, lat]);
@@ -145,7 +150,11 @@ export function TripMap({ plan, planning, activeId, selectedPoint, onSelectPoint
       const nearbyRow = map.project([lng, lat + (lat > 0 ? -latitudeStep : latitudeStep)]);
       const cellWidth = center.dist(nearbyColumn);
       const cellHeight = center.dist(nearbyRow);
-      setHeatRadius(Math.round(Math.min(170, Math.max(40, 1.45 * Math.max(cellWidth, cellHeight)))));
+      const cellSize = Math.max(cellWidth, cellHeight);
+      const radius = Math.round(Math.min(180, Math.max(14, cellSize)));
+      const divisions = cellSize < 9 ? 1 : cellSize < 20 ? 2 : 4;
+      setHeatStyle((previous) => previous.radius === radius && previous.divisions === divisions
+        ? previous : { radius, divisions });
     };
 
     updateRadius();
@@ -155,7 +164,7 @@ export function TripMap({ plan, planning, activeId, selectedPoint, onSelectPoint
       map.off('moveend', updateRadius);
       map.off('resize', updateRadius);
     };
-  }, [map, grid]);
+  }, [map, cellStep]);
 
   const routes = useMemo(() => plan?.routes ?? [], [plan]);
   const paths = useMemo(() => {
@@ -197,6 +206,12 @@ export function TripMap({ plan, planning, activeId, selectedPoint, onSelectPoint
         getWidth: pathWidth,
         widthUnits: 'pixels', jointRounded: true, capRounded: true,
         wrapLongitude: true,
+        pickable: true,
+        onClick: ({ object }) => {
+          if (!object) return false;
+          onSelectRoute(object.id);
+          return true;
+        },
       }),
       new ScatterplotLayer<PlottedCheckpoint>({
         id: 'truck-route-checkpoints', data: checkpoints,
@@ -214,7 +229,7 @@ export function TripMap({ plan, planning, activeId, selectedPoint, onSelectPoint
         updateTriggers: { getRadius: [activeId, selectedPoint], getLineColor: selectedPoint },
       }),
     ];
-  }, [renderer, plan, paths, checkpoints, activeId, selectedPoint, onSelectPoint]);
+  }, [renderer, plan, paths, checkpoints, activeId, selectedPoint, onSelectRoute, onSelectPoint]);
 
   useEffect(() => {
     if (!renderer) return;
@@ -226,9 +241,9 @@ export function TripMap({ plan, planning, activeId, selectedPoint, onSelectPoint
       getWeight: (point) => point.weight,
       aggregation: 'MEAN',
       colorDomain: [1, 5],
-      colorRange: heatmapColors,
-      opacity: 0.45,
-      radiusPixels: heatRadius,
+      colorRange: forecastRamp,
+      opacity: 0.72,
+      radiusPixels: heatStyle.radius,
       weightsTextureSize: 512,
       debounceTimeout: 120,
     }), ...routeLayers] : routeLayers;
@@ -236,16 +251,21 @@ export function TripMap({ plan, planning, activeId, selectedPoint, onSelectPoint
     overlay.setProps({
       layers,
       getTooltip: ({ object, layer }) => {
-        if (!object || layer?.id !== 'truck-route-checkpoints') return null;
+        if (!object) return null;
+        if (layer?.id === 'truck-route-lines') {
+          const route = object as Route;
+          return `${routeLabel(route.id)} · ${formatDuration(route.summary.duration_seconds)} · ${formatMiles(route.summary.distance_miles)}`;
+        }
+        if (layer?.id !== 'truck-route-checkpoints') return null;
         const point = object as PlottedCheckpoint;
         if (selectedPoint?.routeId === point.routeId && selectedPoint.checkpoint === point.checkpoint) return null;
         const { routeId, checkpoint } = point;
         return `${routeLabel(routeId)} · ${formatMiles(checkpoint.mile)}\n${riskLabels[checkpoint.level ?? 'unknown']} · ETA ${formatEta(checkpoint.eta)}`;
       },
     });
-  }, [renderer, routeLayers, heatPoints, heatRadius, selectedPoint]);
+  }, [renderer, routeLayers, heatPoints, heatStyle.radius, selectedPoint]);
 
-  useEffect(() => {
+  const fitRoutes = useCallback(() => {
     if (!map || routes.length === 0) return;
     const bounds = new LngLatBounds();
     for (const route of routes) {
@@ -254,10 +274,22 @@ export function TripMap({ plan, planning, activeId, selectedPoint, onSelectPoint
     if (bounds.isEmpty()) return;
 
     const duration = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 550;
+    const mobile = window.matchMedia('(max-width: 760px)').matches;
+    const canvas = map.getContainer().getBoundingClientRect();
+    const dock = mapInfoRef.current?.getBoundingClientRect();
+    const dockPadding = dock && dock.height > 0 ? canvas.bottom - dock.top + 10 : 56;
     map.fitBounds(bounds, {
-      padding: { top: 130, right: 42, bottom: 118, left: 42 }, maxZoom: 12, duration,
+      padding: {
+        top: 56,
+        right: mobile ? 24 : 44,
+        bottom: Math.min(245, Math.round(canvas.height * 0.42), mobile ? dockPadding : Infinity),
+        left: mobile ? 24 : 44,
+      },
+      maxZoom: 12, duration,
     });
   }, [map, routes]);
+
+  useEffect(fitRoutes, [fitRoutes]);
 
   useEffect(() => {
     if (!map || !selectedPoint) return;
@@ -269,33 +301,36 @@ export function TripMap({ plan, planning, activeId, selectedPoint, onSelectPoint
     <section id="trip-map" className="map-panel" aria-label="Trip map" tabIndex={-1}>
       <div ref={containerRef} className="map-container" />
       <div className="map-overlays">
+        {showComparisonLink && (
+          <a className="panel-action map-comparison-link" href="#route-comparison" aria-label="Route comparison">
+            <Icon name="routes" />Routes
+          </a>
+        )}
+        {!map && !loadFailed && <p className="map-message" role="status">Loading map…</p>}
         {loadFailed && <p className="map-message" role="status">Map could not load.</p>}
         {overlayFailed && <p className="map-message" role="status">Map routes could not be drawn.</p>}
         {plan && map && !renderer && !overlayFailed && <p className="map-message" role="status">Drawing routes…</p>}
-        {corridorId && (
-          <ForecastControls
-            frame={frame} hour={hour} showHeatmap={showHeatmap}
-            loading={forecast.isFetching} error={forecast.error}
-            onHour={(value) => setSelection({ id: corridorId, hour: value })}
-            onToggle={setShowHeatmap}
-            onRetry={() => { void forecast.refetch(); }}
-          />
-        )}
-        {selectedPoint && <CheckpointDetails point={selectedPoint} onClose={onClosePoint} />}
       </div>
-      {plan && renderer && !loadFailed && (
-        <div className="risk-legend" aria-label="Weather risk legend">
-          <strong>{frame && showHeatmap ? 'Weather risk' : 'Checkpoint risk'}</strong>
-          <ul>
-            <li><RiskLabel level="low" /></li>
-            <li><RiskLabel level="moderate" /></li>
-            <li><RiskLabel level="high" /></li>
-            <li><RiskLabel level="severe" /></li>
-            <li><RiskLabel level="no_travel" /></li>
-            {plan.routes.some((route) => !route.summary.forecast_complete) && <li><RiskLabel level={null} /></li>}
-          </ul>
-        </div>
-      )}
+      {plan && map && <button type="button" className="fit-map-button" onClick={fitRoutes}><Icon name="fit" />Fit routes</button>}
+      <div className="map-info" ref={mapInfoRef}>
+        {selectedPoint && (
+          <div className="map-checkpoint">
+            <CheckpointDetails point={selectedPoint} onClose={onClosePoint} />
+          </div>
+        )}
+        {corridorId && (
+          <div className="map-forecast">
+            <ForecastControls
+              frame={frame} hour={hour} showHeatmap={showHeatmap}
+              checkpointOpen={Boolean(selectedPoint)} onExpand={onClosePoint}
+              loading={forecast.isFetching} error={forecast.error}
+              onHour={(value) => setSelection({ id: corridorId, hour: value })}
+              onToggle={setShowHeatmap}
+              onRetry={() => { void forecast.refetch(); }}
+            />
+          </div>
+        )}
+      </div>
     </section>
   );
 }

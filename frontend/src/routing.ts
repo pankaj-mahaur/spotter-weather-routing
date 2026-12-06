@@ -75,9 +75,11 @@ export const riskLabels = {
 };
 
 export const riskColors: Record<keyof typeof riskLabels, [number, number, number]> = {
-  low: [26, 132, 87], moderate: [226, 174, 31], high: [219, 104, 23],
-  severe: [188, 38, 47], no_travel: [109, 37, 123], unknown: [96, 111, 129],
+  low: [37, 139, 182], moderate: [211, 152, 30], high: [219, 96, 33],
+  severe: [190, 44, 74], no_travel: [117, 55, 145], unknown: [107, 117, 133],
 };
+
+export const riskLevels: Risk[] = ['low', 'moderate', 'high', 'severe', 'no_travel'];
 
 const numberFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
 const timeFormat = new Intl.DateTimeFormat(undefined, {
@@ -88,10 +90,10 @@ export const formatMiles = (miles: number) => `${numberFormat.format(miles)} mi`
 export const formatEta = (eta: string) => timeFormat.format(new Date(eta));
 export const routeLabel = (id: string) => `Route ${id.replace(/^route-/, '')}`;
 
-const alternateColors: [number, number, number][] = [[79, 90, 141], [43, 106, 166], [126, 85, 48]];
+const alternateColors: [number, number, number][] = [[71, 87, 137], [65, 83, 157], [139, 94, 92]];
 
 export function routeColor(plan: Plan, id: string): [number, number, number] {
-  if (id === plan.recommended_route_id) return [4, 102, 87];
+  if (id === plan.recommended_route_id) return [5, 101, 83];
   const index = plan.routes.findIndex((route) => route.id === id);
   return alternateColors[index] ?? alternateColors[0];
 }
@@ -103,10 +105,9 @@ export function formatDuration(seconds: number) {
 }
 
 async function readApi<T>(response: Response, fallback: string): Promise<T> {
-  if (response.ok) return response.json() as Promise<T>;
-
   const body: unknown = await response.json().catch(() => null);
-  if (body && typeof body === 'object') {
+  if (body && typeof body === 'object' && !Array.isArray(body)) {
+    if (response.ok) return body as T;
     for (const [field, value] of Object.entries(body)) {
       if (field === 'detail' && typeof value === 'string') throw new Error(value);
       if (Array.isArray(value) && typeof value[0] === 'string') throw new Error(value[0]);

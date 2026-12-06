@@ -1,15 +1,17 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useId, useState, type KeyboardEvent } from 'react';
+import { Icon } from './Icon';
 import { suggestPlaces, type Place, type PlaceInput } from './routing';
 
 interface Props {
   label: string;
+  icon: 'origin' | 'destination';
   placeholder: string;
   value: PlaceInput;
   onChange: (value: PlaceInput) => void;
 }
 
-export function PlaceField({ label, placeholder, value, onChange }: Props) {
+export function PlaceField({ label, icon, placeholder, value, onChange }: Props) {
   const id = useId();
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
@@ -66,7 +68,7 @@ export function PlaceField({ label, placeholder, value, onChange }: Props) {
 
   return (
     <div className="field relative">
-      <label htmlFor={id}>{label}</label>
+      <label className="place-label" htmlFor={id}><Icon name={icon} />{label}</label>
       <input
         id={id}
         type="text"
@@ -107,10 +109,10 @@ export function PlaceField({ label, placeholder, value, onChange }: Props) {
         </ul>
       )}
       {canSuggest && debounced === query && (
-        <span className="sr-only" role="status">
+        <span className={suggestions.isError || (suggestions.isSuccess && !places.length) ? 'field-hint' : 'sr-only'} role="status">
           {suggestions.isFetching && 'Finding places…'}
-          {suggestions.isError && 'Suggestions unavailable. You can enter a place directly.'}
-          {suggestions.isSuccess && `${places.length} suggestions available.`}
+          {suggestions.isError && 'Suggestions unavailable. You can still enter an address.'}
+          {suggestions.isSuccess && (places.length ? `${places.length} suggestions available.` : 'Try adding a state or ZIP code.')}
         </span>
       )}
     </div>
