@@ -168,7 +168,7 @@ export function TripMap({
 
   const routes = useMemo(() => plan?.routes ?? [], [plan]);
   const paths = useMemo(() => {
-    const priority = (route: Route) => route.id === plan?.recommended_route_id ? 2 : Number(route.id === activeId);
+    const priority = (route: Route) => route.id === activeId ? 2 : Number(route.id === plan?.recommended_route_id);
     return [...routes].sort((a, b) => priority(a) - priority(b));
   }, [routes, plan?.recommended_route_id, activeId]);
   const checkpoints = useMemo(() => {
@@ -180,30 +180,26 @@ export function TripMap({
     if (!renderer || !plan) return [];
     const { PathLayer, ScatterplotLayer } = renderer;
 
-    const recommended = plan.recommended_route_id;
     const isSelected = (point: PlottedCheckpoint) => selectedPoint?.routeId === point.routeId
       && selectedPoint.checkpoint === point.checkpoint;
 
-    const pathWidth = (route: Route) => {
-      if (route.id === recommended) return 6;
-      const remainingAlternates = paths.slice(paths.indexOf(route) + 1).filter((path) => path.id !== recommended);
-      return 3.5 + remainingAlternates.length * 3;
-    };
+    // Draw wider paths first so each route keeps a visible color band on shared roads.
+    const pathWidth = (index: number) => 5 + (paths.length - index - 1) * 4;
 
     return [
       new PathLayer<Route>({
         id: 'truck-route-outline', data: paths,
         getPath: (route) => route.geometry.coordinates,
         getColor: [255, 255, 255, 225],
-        getWidth: (route) => pathWidth(route) + 2,
+        getWidth: (_route, { index }) => pathWidth(index) + 2,
         widthUnits: 'pixels', jointRounded: true, capRounded: true,
         wrapLongitude: true,
       }),
       new PathLayer<Route>({
         id: 'truck-route-lines', data: paths,
         getPath: (route) => route.geometry.coordinates,
-        getColor: (route) => [...routeColor(plan, route.id), route.id === recommended ? 255 : 205],
-        getWidth: pathWidth,
+        getColor: (route) => routeColor(plan, route.id),
+        getWidth: (_route, { index }) => pathWidth(index),
         widthUnits: 'pixels', jointRounded: true, capRounded: true,
         wrapLongitude: true,
         pickable: true,

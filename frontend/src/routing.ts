@@ -90,7 +90,7 @@ export const formatMiles = (miles: number) => `${numberFormat.format(miles)} mi`
 export const formatEta = (eta: string) => timeFormat.format(new Date(eta));
 export const routeLabel = (id: string) => `Route ${id.replace(/^route-/, '')}`;
 
-const alternateColors: [number, number, number][] = [[71, 87, 137], [65, 83, 157], [139, 94, 92]];
+const alternateColors: [number, number, number][] = [[135, 63, 126], [66, 81, 164], [165, 80, 41]];
 
 export function routeColor(plan: Plan, id: string): [number, number, number] {
   if (id === plan.recommended_route_id) return [5, 101, 83];
